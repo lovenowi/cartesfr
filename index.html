@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carte du Démarcheur — LS Partners</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap');
+  :root{--rouge:#E2231A;--bleu:#0EA5E9;--noir:#0F172A;--gris:#64748B;--fond:#F1F5F9;--ok:#10B981;--warn:#F59E0B;--ko:#F43F5E;--or:#D4A017}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Barlow',system-ui,sans-serif;background:var(--fond);color:var(--noir);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  h1,h2,h3,.cond{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.03em}
+  header{background:var(--noir);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;z-index:1200}
+  header .logo{display:flex;align-items:center;gap:8px}
+  header .logo .dot{width:12px;height:12px;background:var(--rouge);border-radius:3px}
+  header h1{font-size:1.3rem;font-weight:800;line-height:1}
+  header .sub{font-size:.63rem;color:#94A3B8;letter-spacing:.1em;text-transform:uppercase;font-weight:600}
+  .spacer{flex:1}
+  .userpick{display:flex;align-items:center;gap:6px;font-size:.8rem}
+  .userpick select{background:#1E293B;color:#fff;border:1px solid #334155;border-radius:8px;padding:6px 8px;font-family:inherit}
+  #syncState{font-size:.7rem;color:#64748B}
+  #syncState.ok{color:#34D399} #syncState.err{color:#FB7185}
+  nav{background:var(--noir);display:flex;gap:2px;padding:0 14px;overflow-x:auto;z-index:1200}
+  nav button{background:none;border:none;color:#94A3B8;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.05em;font-size:.95rem;font-weight:700;padding:10px 14px;cursor:pointer;border-radius:10px 10px 0 0;white-space:nowrap}
+  nav button.active{background:var(--fond);color:var(--noir)}
+  nav button:hover:not(.active){color:#fff;background:#1E293B}
+  main{flex:1;overflow:hidden;position:relative}
+  .view{display:none;height:100%;overflow:auto;padding:16px}
+  .view.active{display:block}
+  #view-carte{padding:0;display:none}
+  #view-carte.active{display:flex}
+  #mapwrap{flex:1;position:relative}
+  #map{position:absolute;inset:0}
+  .map-toolbar{position:absolute;top:10px;left:10px;z-index:1000;display:flex;flex-direction:column;gap:6px;max-width:230px}
+  .map-toolbar .grp{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.18);padding:8px;display:flex;flex-direction:column;gap:6px}
+  .map-toolbar button,.map-toolbar a{border:none;background:var(--noir);color:#fff;border-radius:8px;padding:8px 10px;font-family:'Barlow',sans-serif;font-weight:600;font-size:.78rem;cursor:pointer;text-align:left;text-decoration:none;display:block}
+  .map-toolbar button.red{background:var(--rouge)}
+  .map-toolbar button.outline{background:#fff;color:var(--noir);border:1.5px solid #CBD5E1}
+  .map-toolbar button.active-tool{background:var(--warn);color:#fff}
+  .map-toolbar .hint{font-size:.68rem;color:var(--gris);line-height:1.35}
+  .searchbox{display:flex;gap:4px}
+  .searchbox input{flex:1;border:1.5px solid #CBD5E1;border-radius:8px;padding:7px 8px;font-family:inherit;font-size:.78rem;min-width:0}
+  .searchbox button{padding:7px 10px}
+  #searchResults{display:flex;flex-direction:column;gap:3px;max-height:150px;overflow:auto}
+  #searchResults button{background:#F1F5F9;color:var(--noir);font-weight:500;font-size:.72rem;padding:6px 8px}
+  .legend{position:absolute;bottom:14px;left:10px;z-index:1000;background:rgba(255,255,255,.95);border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.18);padding:10px;font-size:.72rem;max-width:200px}
+  .legend .li{display:flex;align-items:center;gap:6px;margin-top:4px}
+  .legend .sw{width:11px;height:11px;border-radius:50%;flex:none}
+  .panel{position:absolute;top:0;right:0;bottom:0;width:min(370px,100%);background:#fff;box-shadow:-4px 0 20px rgba(0,0,0,.15);z-index:1100;transform:translateX(105%);transition:transform .25s;display:flex;flex-direction:column}
+  .panel.open{transform:translateX(0)}
+  .panel-head{padding:14px;background:var(--noir);color:#fff;display:flex;align-items:center;justify-content:space-between}
+  .panel-body{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .panel label{font-size:.72rem;font-weight:700;color:var(--gris);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:3px}
+  .panel input,.panel select,.panel textarea{width:100%;border:1.5px solid #CBD5E1;border-radius:9px;padding:9px;font-family:inherit;font-size:.85rem}
+  .panel textarea{min-height:60px;resize:vertical}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .btn{border:none;border-radius:10px;padding:11px;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;letter-spacing:.05em;font-weight:700;font-size:1rem;cursor:pointer;text-align:center;text-decoration:none;display:block}
+  .btn.noir{background:var(--noir);color:#fff}.btn.rouge{background:var(--rouge);color:#fff}
+  .btn.gris{background:#E2E8F0;color:var(--noir)}.btn.ko{background:var(--ko);color:#fff}.btn.vert{background:var(--ok);color:#fff}
+  .btn.small{padding:8px;font-size:.85rem}
+  .btn.inlineb{display:inline-block;width:auto;padding:8px 14px}
+  .iconx{background:none;border:none;color:#94A3B8;font-size:1.1rem;cursor:pointer}
+  .grid{display:grid;gap:12px;max-width:1100px;margin:0 auto}
+  @media(min-width:760px){.grid.c2{grid-template-columns:1fr 1fr}}
+  .card{background:#fff;border:1px solid #E2E8F0;border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .card .head{padding:11px 14px;border-bottom:1px solid #F1F5F9;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .card .head h2{font-size:1.02rem}
+  .card .body{padding:14px}
+  .prog{height:11px;background:#E2E8F0;border-radius:99px;overflow:hidden;margin-top:5px}
+  .prog>div{height:100%;border-radius:99px;transition:width .4s}
+  .statline{display:flex;justify-content:space-between;font-size:.85rem;font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:.82rem}
+  th{text-align:left;font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;color:var(--gris);padding:7px 8px;border-bottom:2px solid #E2E8F0}
+  td{padding:8px;border-bottom:1px solid #F1F5F9;vertical-align:middle}
+  .pill{display:inline-block;padding:2.5px 9px;border-radius:99px;font-size:.7rem;font-weight:700}
+  .pill.signee{background:#D1FAE5;color:#065F46}.pill.validee{background:#DBEAFE;color:#1E40AF}
+  .pill.rdv{background:#FEF3C7;color:#92400E}.pill.raccorde{background:#10B981;color:#fff}
+  .pill.annulee{background:#FFE4E6;color:#9F1239}.pill.attente{background:#F1F5F9;color:#475569}
+  .pill.or{background:#FEF3C7;color:#92400E;border:1px solid #FCD34D}
+  select.inline,input.inline{border:1.5px solid #CBD5E1;border-radius:8px;padding:6px;font-family:inherit;font-size:.8rem}
+  .mini{font-size:.72rem;color:var(--gris)}
+  .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--noir);color:#fff;padding:10px 18px;border-radius:99px;font-size:.85rem;font-weight:600;z-index:2000;opacity:0;transition:opacity .3s;pointer-events:none}
+  .toast.show{opacity:1}
+  .empty{color:var(--gris);font-size:.85rem;text-align:center;padding:18px}
+  .avatar{width:34px;height:34px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-weight:800;flex:none}
+  .alert{background:#FFF7ED;border:1.5px solid #FDBA74;border-radius:12px;padding:10px 12px;font-size:.82rem;display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
+  .bignum{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:2rem;line-height:1}
+  .euro{font-family:'Barlow Condensed',sans-serif;font-weight:800;color:var(--ok)}
+  .leaflet-popup-content{font-family:'Barlow',sans-serif;font-size:.82rem;margin:10px 12px}
+  .pop-actions{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap}
+  .pop-actions button,.pop-actions a{border:none;background:var(--noir);color:#fff;border-radius:7px;padding:5px 9px;font-size:.72rem;font-weight:600;cursor:pointer;text-decoration:none;font-family:'Barlow',sans-serif}
+  .pop-actions a.arcep{background:var(--rouge)}
+  .sector-label{background:rgba(255,255,255,.92);border:none;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.25);font-family:'Barlow',sans-serif;font-size:.7rem;padding:3px 7px;text-align:center;line-height:1.3}
+  .sector-label::before{display:none}
+  #reportPreview{background:#fff;border:1px solid #E2E8F0;border-radius:14px;padding:20px;max-width:900px;margin:12px auto 40px}
+  .rep h1{font-size:1.6rem}.rep h2{font-size:1.1rem;margin:16px 0 6px;border-bottom:2px solid #0F172A;padding-bottom:3px}
+  .rep table{margin-top:6px}.rep .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:8px}
+  .rep .kpi{background:#F8FAFC;border-radius:10px;padding:10px;text-align:center}
+  .rep .delta.up{color:var(--ok);font-weight:700}.rep .delta.down{color:var(--ko);font-weight:700}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><span class="dot"></span>
+    <div><h1>Carte du démarcheur</h1><div class="sub">LS Partners · Fibre SFR & Switch</div></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="userpick"><span class="mini" style="color:#94A3B8">Je suis :</span>
+    <select id="currentUser" onchange="App.setUser(this.value)"></select></div>
+  <span id="syncState">●</span>
+</header>
+
+<nav>
+  <button class="active" data-v="carte" onclick="App.tab('carte')">🗺 Carte</button>
+  <button data-v="suivi" onclick="App.tab('suivi')">Suivi & relances</button>
+  <button data-v="commissions" onclick="App.tab('commissions')">💶 Commissions</button>
+  <button data-v="pilotage" onclick="App.tab('pilotage')">Pilotage</button>
+  <button data-v="export" onclick="App.tab('export')">📊 Point du lundi</button>
+  <button data-v="equipe" onclick="App.tab('equipe')">Équipe</button>
+</nav>
+
+<main>
+  <!-- ===== CARTE ===== -->
+  <div id="view-carte" class="view active">
+    <div id="mapwrap">
+      <div id="map"></div>
+      <div class="map-toolbar">
+        <div class="grp">
+          <div class="searchbox">
+            <input id="searchInput" placeholder="Adresse, rue, commune…" onkeydown="if(event.key==='Enter')App.searchAddress()">
+            <button class="red" onclick="App.searchAddress()">OK</button>
+          </div>
+          <div id="searchResults"></div>
+        </div>
+        <div class="grp" id="managerTools">
+          <button id="drawBtn" onclick="App.toggleDraw()">✏️ Dessiner un secteur</button>
+          <button id="finishDrawBtn" class="outline" style="display:none" onclick="App.finishDraw()">✔ Terminer le secteur</button>
+          <div class="hint" id="drawHint">Manager : tracez les zones puis assignez-les à un vendeur.</div>
+        </div>
+        <div class="grp">
+          <button id="pinBtn" class="outline" onclick="App.togglePin()">📍 Ajouter un prospect</button>
+          <a id="arcepHere" class="red" target="_blank" href="https://cartefibre.arcep.fr">🔎 Éligibilité ARCEP ici</a>
+        </div>
+      </div>
+      <div class="legend">
+        <b class="cond">Légende prospects</b>
+        <div class="li"><span class="sw" style="background:#94A3B8"></span> À visiter</div>
+        <div class="li"><span class="sw" style="background:#F59E0B"></span> Absent / repasser</div>
+        <div class="li"><span class="sw" style="background:#F43F5E"></span> Refus</div>
+        <div class="li"><span class="sw" style="background:#3B82F6"></span> RDV pris</div>
+        <div class="li"><span class="sw" style="background:#10B981"></span> Vente signée</div>
+      </div>
+
+      <div class="panel" id="clientPanel">
+        <div class="panel-head"><h2 class="cond" id="panelTitle">Fiche prospect</h2>
+          <button class="iconx" onclick="App.closePanel()">✕</button></div>
+        <div class="panel-body">
+          <div><label>Nom de famille (pour le suivi SFR)</label><input id="f_nom" placeholder="DUPONT"></div>
+          <div><label>Prénom</label><input id="f_prenom" placeholder="Marie"></div>
+          <div><label>Adresse / étage / digicode</label><input id="f_adresse" placeholder="12 rue des Lilas, Bât B, 3e ét."></div>
+          <div class="row2">
+            <div><label>Téléphone</label><input id="f_tel" placeholder="06…"></div>
+            <div><label>Produit vendu / visé</label><select id="f_produit"></select></div>
+          </div>
+          <div class="row2">
+            <div><label>Statut porte</label>
+              <select id="f_statut">
+                <option value="avisiter">À visiter</option><option value="absent">Absent / repasser</option>
+                <option value="refus">Refus</option><option value="rdv">RDV pris</option><option value="signee">Vente signée ✔</option>
+              </select></div>
+            <div><label>Vendeur</label><select id="f_vendeur"></select></div>
+          </div>
+          <div id="thdBlock" style="display:none">
+            <div class="row2">
+              <div><label>Réf. commande THD</label><input id="f_thd" placeholder="THD…"></div>
+              <div><label>Statut commande</label>
+                <select id="f_cmd"><option value="signee">Signée</option><option value="validee">Validée SFR</option><option value="rdv">RDV raccordement</option><option value="raccorde">Raccordée ✔</option><option value="annulee">Annulée / rétractée</option></select></div>
+            </div>
+            <div style="margin-top:8px"><label>Date RDV raccordement</label><input id="f_rdvdate" type="date"></div>
+          </div>
+          <div><label>Notes</label><textarea id="f_notes" placeholder="Box actuelle, fin d'engagement, objections…"></textarea></div>
+          <button class="btn noir" onclick="App.saveClient()">💾 Enregistrer la fiche</button>
+          <a class="btn rouge small" id="f_arcep" target="_blank">🔎 Éligibilité ARCEP à cette adresse</a>
+          <a class="btn gris small" href="https://www.sfr.fr/suivi-commande" target="_blank">📦 Suivi commande SFR (réf THD + nom)</a>
+          <button class="btn ko small" id="f_delete" onclick="App.deleteClient()">Supprimer la fiche</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SUIVI & RELANCES ===== -->
+  <div id="view-suivi" class="view">
+    <div class="grid">
+      <div id="relances"></div>
+      <div class="card">
+        <div class="head"><h2>Pipeline des commandes (THD)</h2>
+          <select id="suiviFilter" class="inline" onchange="App.renderSuivi()"><option value="all">Tous les vendeurs</option></select>
+        </div>
+        <div class="body" style="overflow:auto">
+          <table id="suiviTable">
+            <thead><tr><th>Client</th><th>Vendeur</th><th>Produit</th><th>Réf THD</th><th>Statut</th><th>RDV racc.</th><th>Actions</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p class="mini" style="margin-top:10px">💡 « Copier réf + nom » puis « Suivi SFR » : collez sur le site officiel et mettez à jour le statut ici. Seuls les contrats <b>validés et non rétractés</b> comptent pour la commission (versée en M+2, entre le 5 et le 8).</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== COMMISSIONS ===== -->
+  <div id="view-commissions" class="view">
+    <div class="grid">
+      <div class="card">
+        <div class="head"><h2>💶 Commissions — Plan LS Partners</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="month" id="comMonth" class="inline" onchange="App.renderCommissions()">
+            <select id="tierMode" class="inline" onchange="App.setTierMode(this.value)">
+              <option value="retro">Palier rétroactif (taux du palier sur tout le mois)</option>
+              <option value="tranche">Par tranches (taux par contrat selon sa position)</option>
+            </select>
+          </div>
+        </div>
+        <div class="body">
+          <div class="mini" style="margin-bottom:10px">
+            Paliers fibre / mois : 0–9 → <b>50€ Premium / 40€ Power</b> · 10–24 → <b>100€ / 50€</b> · 25–39 → <b>120€ / 60€</b> · 40+ → <b>140€ / 70€</b>.
+            Mobile : Migr. Premium 30€ · Migr. Power 20€ · SwitchCall 5G 25€ / 4G 20€ · VLA 200Go 10€ · VLA 20/40/80 5€ · VLA 2h 3€ · BOX 5G 70€.
+            Base = contrats <b>validés non rétractés</b> du mois M, versement <b>M+2 (5–8)</b> sur facture conforme.
+          </div>
+          <div id="comGlobal"></div>
+        </div>
+      </div>
+      <div id="comSellers"></div>
+    </div>
+  </div>
+
+  <!-- ===== PILOTAGE ===== -->
+  <div id="view-pilotage" class="view">
+    <div class="grid c2">
+      <div class="card"><div class="head"><h2>Objectif jour — Fibre</h2></div>
+        <div class="body"><div class="statline"><span id="pFibreTxt"></span><span id="pFibrePct"></span></div><div class="prog"><div id="pFibreBar" style="background:var(--rouge)"></div></div></div></div>
+      <div class="card"><div class="head"><h2>Objectif jour — Mobile / Switch</h2></div>
+        <div class="body"><div class="statline"><span id="pForfTxt"></span><span id="pForfPct"></span></div><div class="prog"><div id="pForfBar" style="background:var(--bleu)"></div></div></div></div>
+      <div class="card"><div class="head"><h2>Classement du jour</h2></div><div class="body" id="leaderboard"></div></div>
+      <div class="card"><div class="head"><h2>Activité porte-à-porte du jour</h2></div><div class="body" id="doorStats"></div></div>
+      <div class="card" style="grid-column:1/-1"><div class="head"><h2>Brief du jour (visible par toute l'équipe)</h2></div>
+        <div class="body"><textarea id="briefArea" style="width:100%;border:1.5px solid #CBD5E1;border-radius:10px;padding:10px;min-height:80px;font-family:inherit" placeholder="Promo en cours, argumentaire, consignes secteurs…" onchange="App.saveBrief(this.value)"></textarea>
+        <button class="btn vert small inlineb" style="margin-top:8px" onclick="App.sendDailyBrief()">📲 Envoyer le brief au groupe WhatsApp</button></div></div>
+    </div>
+  </div>
+
+  <!-- ===== POINT DU LUNDI ===== -->
+  <div id="view-export" class="view">
+    <div class="grid">
+      <div class="card">
+        <div class="head"><h2>📊 Point chiffres du lundi</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label class="mini">Semaine du</label>
+            <input type="date" id="weekStart" class="inline" onchange="App.renderReport()">
+            <button class="btn noir small inlineb" onclick="App.printReport()">🖨 Imprimer / PDF</button>
+            <button class="btn gris small inlineb" onclick="App.downloadReport()">⬇ Télécharger</button>
+            <button class="btn vert small inlineb" onclick="App.sendWhatsApp()">📲 Envoyer sur WhatsApp</button>
+            <button class="btn gris small inlineb" onclick="App.copyWhatsApp()">📋 Copier le texte</button>
+          </div>
+        </div>
+        <div class="body mini">Par défaut : la semaine écoulée (lundi → dimanche), prête à présenter le lundi matin. Les commissions hebdo sont une <b>estimation</b> calculée au palier fibre du mois en cours — le décompte officiel reste mensuel.</div>
+      </div>
+      <div id="reportPreview" class="rep"></div>
+    </div>
+  </div>
+
+  <!-- ===== EQUIPE ===== -->
+  <div id="view-equipe" class="view">
+    <div class="grid c2">
+      <div class="card"><div class="head"><h2>Ajouter un vendeur</h2></div>
+        <div class="body" style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="newSeller" class="inline" style="flex:2;min-width:130px" placeholder="Prénom Nom" onkeydown="if(event.key==='Enter')App.addSeller()">
+          <input id="newSellerPhone" class="inline" style="flex:1;min-width:110px" placeholder="06… (WhatsApp)" onkeydown="if(event.key==='Enter')App.addSeller()">
+          <button class="btn noir small inlineb" onclick="App.addSeller()">+ Ajouter</button>
+        </div></div>
+      <div class="card"><div class="head"><h2>Objectifs journaliers / vendeur</h2></div>
+        <div class="body row2">
+          <div><label class="mini">Fibre / jour</label><input id="objFibre" class="inline" type="number" min="0" style="width:100%" onchange="App.saveObj()"></div>
+          <div><label class="mini">Mobile / jour</label><input id="objForfait" class="inline" type="number" min="0" style="width:100%" onchange="App.saveObj()"></div>
+        </div></div>
+      <div class="card" style="grid-column:1/-1"><div class="head"><h2>L'équipe & ses secteurs</h2></div>
+        <div class="body" id="teamList"></div></div>
+      <div class="card" style="grid-column:1/-1"><div class="head"><h2>Mode test & zone de danger</h2></div>
+        <div class="body" style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn noir small inlineb" onclick="App.loadDemo()">🧪 Charger un jeu de test (équipe + secteurs + ventes)</button>
+          <button class="btn ko small inlineb" onclick="App.resetAll()">Réinitialiser toutes les données partagées</button>
+        </div>
+        <div class="body mini" style="padding-top:0">Le jeu de test crée 3 vendeurs fictifs, 2 secteurs autour de votre position, des prospects pointés et 2 semaines de ventes : parfait pour tester la carte, les commissions et le point du lundi avant de lancer l'équipe. Réinitialisez ensuite pour démarrer en réel.</div></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</main>
+
+<script>
+/* ============ CATALOGUE & PLAN DE RÉMUNÉRATION LS PARTNERS ============ */
+const PRODUCTS={
+  fibre_premium:{label:"Fibre SFR — Premium",cat:"fibre"},
+  fibre_power:{label:"Fibre SFR — Power",cat:"fibre"},
+  box5g:{label:"BOX 5G",cat:"mobile",com:70},
+  migration_premium:{label:"Migration Premium",cat:"mobile",com:30},
+  migration_power:{label:"Migration Power",cat:"mobile",com:20},
+  switchcall_5g:{label:"SwitchCall 5G",cat:"mobile",com:25},
+  switchcall_4g:{label:"SwitchCall 4G",cat:"mobile",com:20},
+  vla200:{label:"SFR VLA 200 Go",cat:"mobile",com:10},
+  vla_20_40_80:{label:"SFR VLA 20/40/80 Go",cat:"mobile",com:5},
+  vla2h:{label:"SFR VLA 2h",cat:"mobile",com:3},
+};
+const FIBRE_TIERS=[
+  {min:0,max:9,premium:50,power:40,label:"Base (0–9)"},
+  {min:10,max:24,premium:100,power:50,label:"Palier 10–24"},
+  {min:25,max:39,premium:120,power:60,label:"Palier 25–39"},
+  {min:40,max:Infinity,premium:140,power:70,label:"Palier 40+"},
+];
+const tierFor=n=>FIBRE_TIERS.filter(t=>n>=t.min).pop();
+const VALIDATED=["validee","rdv","raccorde"];
+const COLORS=["#E2231A","#F59E0B","#10B981","#3B82F6","#8B5CF6","#EC4899","#14B8A6","#F97316"];
+const PIN_COLORS={avisiter:"#94A3B8",absent:"#F59E0B",refus:"#F43F5E",rdv:"#3B82F6",signee:"#10B981"};
+const CMD_LABEL={signee:"Signée",validee:"Validée SFR",rdv:"RDV racc.",raccorde:"Raccordée",annulee:"Annulée"};
+const today=()=>new Date().toISOString().slice(0,10);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const eur=n=>n.toLocaleString("fr-FR",{minimumFractionDigits:0})+" €";
+const dstr=d=>d.toISOString().slice(0,10);
+// WhatsApp click-to-chat officiel : texte pré-rempli, l'utilisateur choisit le groupe / contact
+function waOpen(text,phone){
+  const p=phone?String(phone).replace(/[^0-9]/g,"").replace(/^0/,"33"):"";
+  const url=p?`https://wa.me/${p}?text=${encodeURIComponent(text)}`:`https://wa.me/?text=${encodeURIComponent(text)}`;
+  window.open(url,"_blank");
+}
+const frDate=s=>new Date(s+"T12:00:00").toLocaleDateString("fr-FR",{day:"numeric",month:"long"});
+
+function mondayOf(d){const x=new Date(d);const day=x.getDay()===0?7:x.getDay();x.setDate(x.getDate()-day+1);return x;}
+function lastFullWeekMonday(){const m=mondayOf(new Date());m.setDate(m.getDate()-7);return m;}
+function weekRange(startStr){const s=new Date(startStr+"T12:00:00");const arr=[];for(let i=0;i<7;i++){const d=new Date(s);d.setDate(s.getDate()+i);arr.push(dstr(d));}return arr;}
+
+// point-in-polygon (ray casting) pour mesurer la couverture d'un secteur
+function inPoly(lat,lng,pts){
+  let ins=false;
+  for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+    const yi=pts[i][0],xi=pts[i][1],yj=pts[j][0],xj=pts[j][1];
+    if(((xi>lng)!==(xj>lng))&&(lat<(yj-yi)*(lng-xi)/(xj-xi)+yi))ins=!ins;
+  }
+  return ins;
+}
+const App={
+  data:null,map:null,user:"manager",
+  drawMode:false,pinMode:false,drawPts:[],drawLayer:null,tmpMarkers:[],
+  sectorLayers:{},clientMarkers:{},editingClient:null,pendingLatLng:null,
+
+  /* ---------- INIT ---------- */
+  async init(){
+    try{const r=await window.storage.get("demarcheur-v1",true);this.data=r&&r.value?JSON.parse(r.value):null;}catch(e){this.data=null;}
+    if(!this.data) this.data={sellers:[],sectors:[],clients:[],objectives:{fibre:3,forfait:4},briefs:{},settings:{tierMode:"retro"}};
+    if(!this.data.settings) this.data.settings={tierMode:"retro"};
+    // migration anciens produits v1
+    const MIG={fibre:"fibre_premium",forfait:"switchcall_4g",les2:"fibre_premium"};
+    this.data.clients.forEach(c=>{if(MIG[c.produit])c.produit=MIG[c.produit];});
+    // remplir le select produits
+    document.getElementById("f_produit").innerHTML=Object.entries(PRODUCTS).map(([k,p])=>`<option value="${k}">${p.label}</option>`).join("");
+    document.getElementById("comMonth").value=today().slice(0,7);
+    document.getElementById("weekStart").value=dstr(lastFullWeekMonday());
+    document.getElementById("tierMode").value=this.data.settings.tierMode;
+    this.initMap();this.renderAll();
+    this.sync("●  Données partagées équipe","");
+    document.getElementById("f_statut").addEventListener("change",e=>{
+      document.getElementById("thdBlock").style.display=e.target.value==="signee"?"block":"none";});
+  },
+  async persist(){
+    this.sync("Sauvegarde…","");
+    try{await window.storage.set("demarcheur-v1",JSON.stringify(this.data),true);
+      this.sync("✓ Synchronisé","ok");setTimeout(()=>this.sync("●  Données partagées équipe",""),1500);
+    }catch(e){this.sync("⚠ Erreur de sauvegarde","err");}
+  },
+  sync(t,c){const el=document.getElementById("syncState");el.textContent=t;el.className=c;},
+  toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400);},
+
+  /* ---------- MAP ---------- */
+  initMap(){
+    this.map=L.map("map",{zoomControl:true}).setView([48.8566,2.3522],12);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(this.map);
+    this.map.on("click",e=>this.onMapClick(e));
+    this.map.on("moveend",()=>this.updateArcepLink());
+    this.updateArcepLink();
+    if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>this.map.setView([p.coords.latitude,p.coords.longitude],15),()=>{});
+  },
+  updateArcepLink(){const c=this.map.getCenter(),z=this.map.getZoom();
+    document.getElementById("arcepHere").href=`https://cartefibre.arcep.fr/index.html?lat=${c.lat.toFixed(5)}&lng=${c.lng.toFixed(5)}&zoom=${Math.min(z,18)}&mode=normal&legende=true&filter=`;},
+  arcepAt(lat,lng){return `https://cartefibre.arcep.fr/index.html?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}&zoom=18&mode=normal&legende=true&filter=`;},
+  async searchAddress(){
+    const q=document.getElementById("searchInput").value.trim();
+    const box=document.getElementById("searchResults");if(!q)return;
+    box.innerHTML="<button disabled>Recherche…</button>";
+    try{
+      const r=await fetch("https://api-adresse.data.gouv.fr/search/?limit=5&q="+encodeURIComponent(q));
+      const j=await r.json();box.innerHTML="";
+      if(!j.features||!j.features.length){box.innerHTML="<button disabled>Aucun résultat</button>";return;}
+      j.features.forEach(f=>{const b=document.createElement("button");b.textContent=f.properties.label;
+        b.onclick=()=>{this.map.setView([f.geometry.coordinates[1],f.geometry.coordinates[0]],17);box.innerHTML="";};
+        box.appendChild(b);});
+    }catch(e){box.innerHTML="<button disabled>Recherche indisponible — naviguez manuellement</button>";setTimeout(()=>box.innerHTML="",3500);}
+  },
+
+  /* ---------- SECTEURS ---------- */
+  toggleDraw(){
+    this.drawMode=!this.drawMode;this.pinMode=false;
+    document.getElementById("pinBtn").classList.remove("active-tool");
+    document.getElementById("drawBtn").classList.toggle("active-tool",this.drawMode);
+    document.getElementById("finishDrawBtn").style.display=this.drawMode?"block":"none";
+    document.getElementById("drawHint").textContent=this.drawMode?"Cliquez pour poser les coins, puis « Terminer ».":"Manager : tracez les zones puis assignez-les à un vendeur.";
+    if(!this.drawMode)this.cancelDraw();
+  },
+  cancelDraw(){this.drawPts=[];this.tmpMarkers.forEach(m=>this.map.removeLayer(m));this.tmpMarkers=[];
+    if(this.drawLayer){this.map.removeLayer(this.drawLayer);this.drawLayer=null;}},
+  finishDraw(){
+    if(this.drawPts.length<3){this.toast("Posez au moins 3 points");return;}
+    const name=prompt("Nom du secteur :");if(name===null){this.toggleDraw();return;}
+    const id=uid();
+    this.data.sectors.push({id,name:name||"Secteur",pts:this.drawPts.map(p=>[p.lat,p.lng]),assignedTo:"",status:"a_faire",doors:null});
+    this.toggleDraw();this.persist();this.renderSectors();this.renderTeam();
+    this.toast("✔ Secteur sauvegardé et partagé — comptage des portes en cours…");
+    this.countDoors(id);
+  },
+  /* Comptage des portes toquables via OpenStreetMap (Overpass) :
+     adresses dans le polygone + nb de logements par immeuble quand renseigné */
+  async countDoors(id,manual){
+    const s=this.data.sectors.find(x=>x.id===id);if(!s)return;
+    const poly=s.pts.map(p=>p[0].toFixed(6)+" "+p[1].toFixed(6)).join(" ");
+    const q=`[out:json][timeout:25];(node["addr:housenumber"](poly:"${poly}");way["addr:housenumber"](poly:"${poly}");way["building:flats"](poly:"${poly}"););out tags;`;
+    try{
+      const r=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"data="+encodeURIComponent(q)});
+      const j=await r.json();
+      let addresses=0,doors=0;
+      (j.elements||[]).forEach(el=>{
+        const t=el.tags||{};
+        const flats=parseInt(t["building:flats"])||0;
+        if(t["addr:housenumber"])addresses++;
+        doors+=flats>0?flats:(t["addr:housenumber"]?1:0);
+      });
+      s.doors={addresses,estimate:Math.max(doors,addresses),date:today()};
+      this.persist();this.renderSectors();this.renderTeam();
+      this.toast(`🚪 ${s.name} : ~${s.doors.estimate} portes toquables (${addresses} adresses)`);
+    }catch(e){
+      s.doors={addresses:0,estimate:0,date:today(),error:true};
+      this.persist();this.renderSectors();
+      if(manual)this.toast("Comptage indisponible (réseau) — réessayez via le bouton 🚪 du secteur");
+    }
+  },
+  onMapClick(e){
+    if(this.drawMode){
+      this.drawPts.push(e.latlng);
+      const m=L.circleMarker(e.latlng,{radius:5,color:"#F59E0B",fillOpacity:1}).addTo(this.map);
+      this.tmpMarkers.push(m);
+      if(this.drawLayer)this.map.removeLayer(this.drawLayer);
+      if(this.drawPts.length>1)this.drawLayer=L.polygon(this.drawPts,{color:"#F59E0B",dashArray:"6"}).addTo(this.map);
+      return;}
+    if(this.pinMode){this.openPanel(null,e.latlng);this.togglePin();}
+  },
+  togglePin(){
+    this.pinMode=!this.pinMode;this.drawMode=false;this.cancelDraw();
+    document.getElementById("drawBtn").classList.remove("active-tool");
+    document.getElementById("finishDrawBtn").style.display="none";
+    document.getElementById("pinBtn").classList.toggle("active-tool",this.pinMode);
+    if(this.pinMode)this.toast("Cliquez sur la carte à l'adresse du prospect");
+  },
+  renderSectors(){
+    Object.values(this.sectorLayers).forEach(l=>this.map.removeLayer(l));this.sectorLayers={};
+    this.data.sectors.forEach(s=>{
+      const seller=this.data.sellers.find(v=>v.id===s.assignedTo);
+      const col=seller?seller.color:"#94A3B8";
+      const poly=L.polygon(s.pts,{color:col,weight:2.5,fillOpacity:.12}).addTo(this.map);
+      const knocked=this.data.clients.filter(c=>inPoly(c.lat,c.lng,s.pts)).length;
+      const doorsTxt=s.doors&&!s.doors.error?`${knocked} / ~${s.doors.estimate} portes`:(knocked?`${knocked} pointées`:"");
+      poly.bindTooltip(`<b>${s.name}</b>${doorsTxt?"<br>🚪 "+doorsTxt:""}`,{permanent:true,direction:"center",className:"sector-label",opacity:.9});
+      const opts=this.data.sellers.map(v=>`<option value="${v.id}" ${v.id===s.assignedTo?"selected":""}>${v.name}</option>`).join("");
+      const pct=s.doors&&s.doors.estimate?Math.min(100,Math.round(knocked/s.doors.estimate*100)):null;
+      const doorsLine=s.doors&&!s.doors.error
+        ?`🚪 <b>~${s.doors.estimate} portes toquables</b> (${s.doors.addresses} adresses OSM)<br>✅ Pointées : <b>${knocked}</b>${pct!==null?` — couverture ${pct}%`:""}<br>`
+        :s.doors&&s.doors.error?`<span style="color:#F43F5E">Comptage à relancer</span><br>`:"";
+      poly.bindPopup(`<b>${s.name}</b><br>${doorsLine}<span style="color:#64748B">${seller?("Assigné à "+seller.name):"Non assigné"}</span>
+        <div class="pop-actions">
+          <select onchange="App.assignSector('${s.id}',this.value)" style="border:1px solid #CBD5E1;border-radius:6px;padding:4px;font-size:.72rem">
+            <option value="">— Assigner —</option>${opts}</select>
+          <button onclick="App.countDoors('${s.id}',true)">🚪 Compter</button>
+          <a class="arcep" target="_blank" href="${this.arcepAt(s.pts[0][0],s.pts[0][1])}">ARCEP</a>
+          <button onclick="App.deleteSector('${s.id}')">🗑</button></div>`);
+      this.sectorLayers[s.id]=poly;
+    });
+  },
+  assignSector(id,val){const s=this.data.sectors.find(x=>x.id===id);if(s){s.assignedTo=val;this.persist();this.renderSectors();this.renderTeam();}},
+  deleteSector(id){if(!confirm("Supprimer ce secteur ?"))return;this.data.sectors=this.data.sectors.filter(x=>x.id!==id);this.persist();this.renderSectors();this.renderTeam();},
+
+  /* ---------- CLIENTS ---------- */
+  openPanel(client,latlng){
+    this.editingClient=client;this.pendingLatLng=latlng||null;
+    document.getElementById("panelTitle").textContent=client?"Fiche client":"Nouveau prospect";
+    const sel=document.getElementById("f_vendeur");
+    sel.innerHTML='<option value="">—</option>'+this.data.sellers.map(v=>`<option value="${v.id}">${v.name}</option>`).join("");
+    const g=id=>document.getElementById(id);
+    g("f_nom").value=client?client.nom:"";g("f_prenom").value=client?client.prenom||"":"";
+    g("f_adresse").value=client?client.adresse||"":"";g("f_tel").value=client?client.tel||"":"";
+    g("f_produit").value=client&&PRODUCTS[client.produit]?client.produit:"fibre_premium";
+    g("f_statut").value=client?client.statut:"avisiter";
+    g("f_vendeur").value=client?client.sellerId||"":(this.user!=="manager"?this.user:"");
+    g("f_thd").value=client?client.thd||"":"";g("f_cmd").value=client?client.cmd||"signee":"signee";
+    g("f_rdvdate").value=client?client.rdvdate||"":"";g("f_notes").value=client?client.notes||"":"";
+    document.getElementById("thdBlock").style.display=(client&&client.statut==="signee")?"block":"none";
+    document.getElementById("f_delete").style.display=client?"block":"none";
+    const ll=client?{lat:client.lat,lng:client.lng}:latlng;
+    document.getElementById("f_arcep").href=ll?this.arcepAt(ll.lat,ll.lng):"https://cartefibre.arcep.fr";
+    document.getElementById("clientPanel").classList.add("open");
+  },
+  closePanel(){document.getElementById("clientPanel").classList.remove("open");this.editingClient=null;this.pendingLatLng=null;},
+  saveClient(){
+    const g=id=>document.getElementById(id).value;
+    const nom=g("f_nom").trim();
+    if(!nom&&g("f_statut")==="signee"){this.toast("Le nom est requis pour le suivi SFR");return;}
+    const base=this.editingClient||{id:uid(),lat:this.pendingLatLng.lat,lng:this.pendingLatLng.lng,date:today()};
+    const c={...base,nom:nom||"(sans nom)",prenom:g("f_prenom").trim(),adresse:g("f_adresse").trim(),tel:g("f_tel").trim(),
+      produit:g("f_produit"),statut:g("f_statut"),sellerId:g("f_vendeur"),thd:g("f_thd").trim(),
+      cmd:g("f_cmd"),rdvdate:g("f_rdvdate"),notes:g("f_notes"),
+      dateVente:(g("f_statut")==="signee"&&!(this.editingClient&&this.editingClient.dateVente))?today():(base.dateVente||"")};
+    if(this.editingClient)this.data.clients=this.data.clients.map(x=>x.id===c.id?c:x);
+    else this.data.clients.push(c);
+    this.persist();this.renderClients();this.renderSectors();this.renderSuivi();this.renderPilotage();this.closePanel();
+    this.toast(c.statut==="signee"?"💪 Vente enregistrée !":"Fiche enregistrée");
+  },
+  deleteClient(){
+    if(!this.editingClient||!confirm("Supprimer cette fiche ?"))return;
+    this.data.clients=this.data.clients.filter(x=>x.id!==this.editingClient.id);
+    this.persist();this.renderClients();this.renderSectors();this.renderSuivi();this.renderPilotage();this.closePanel();
+  },
+  renderClients(){
+    Object.values(this.clientMarkers).forEach(m=>this.map.removeLayer(m));this.clientMarkers={};
+    this.data.clients.forEach(c=>{
+      const m=L.circleMarker([c.lat,c.lng],{radius:8,color:"#fff",weight:2,fillColor:PIN_COLORS[c.statut]||"#94A3B8",fillOpacity:1}).addTo(this.map);
+      const seller=this.data.sellers.find(v=>v.id===c.sellerId);
+      const p=PRODUCTS[c.produit];
+      m.bindPopup(`<b>${c.prenom?c.prenom+" ":""}${c.nom}</b><br>
+        <span style="color:#64748B">${c.adresse||""}</span><br>
+        ${p?p.label:""} · ${seller?seller.name:"non assigné"}${c.thd?`<br>THD : <b>${c.thd}</b>`:""}
+        <div class="pop-actions">
+          <button onclick="App.openClientById('${c.id}')">✏️ Ouvrir la fiche</button>
+          <a class="arcep" target="_blank" href="${this.arcepAt(c.lat,c.lng)}">ARCEP</a></div>`);
+      this.clientMarkers[c.id]=m;
+    });
+  },
+  openClientById(id){const c=this.data.clients.find(x=>x.id===id);if(c)this.openPanel(c,null);},
+
+  /* ---------- SUIVI & RELANCES ---------- */
+  renderSuivi(){
+    // Relances
+    const now=new Date();
+    const ageDays=s=>s?Math.floor((now-new Date(s+"T12:00:00"))/864e5):0;
+    const sales=this.data.clients.filter(c=>c.statut==="signee");
+    const alerts=[];
+    sales.forEach(c=>{
+      const who=`<b>${c.prenom?c.prenom+" ":""}${c.nom}</b>${c.thd?" (THD "+c.thd+")":""}`;
+      if(c.cmd==="signee"&&ageDays(c.dateVente)>=4)
+        alerts.push(`⏳ ${who} : signée depuis ${ageDays(c.dateVente)} j, toujours pas validée — vérifier le dossier sur le suivi SFR.`);
+      if(c.cmd==="validee"&&!c.rdvdate&&ageDays(c.dateVente)>=7)
+        alerts.push(`📞 ${who} : validée mais aucun RDV raccordement depuis ${ageDays(c.dateVente)} j — relancer le client.`);
+      if(c.cmd==="rdv"&&c.rdvdate&&c.rdvdate<today())
+        alerts.push(`🔌 ${who} : le RDV raccordement du ${frDate(c.rdvdate)} est passé — confirmer le raccordement (statut → Raccordée).`);
+      if(!c.thd&&ageDays(c.dateVente)>=2)
+        alerts.push(`🧾 ${who} : pas de réf. THD saisie — impossible de suivre la commande.`);
+    });
+    document.getElementById("relances").innerHTML=alerts.length
+      ? `<div class="card"><div class="head"><h2>🔔 Relances à faire (${alerts.length})</h2></div><div class="body">${alerts.map(a=>`<div class="alert">${a}</div>`).join("")}</div></div>`
+      : `<div class="card"><div class="body" style="color:var(--ok);font-weight:600">✅ Aucune relance en attente — pipeline propre.</div></div>`;
+
+    // Tableau
+    const filter=document.getElementById("suiviFilter");const cur=filter.value||"all";
+    filter.innerHTML='<option value="all">Tous les vendeurs</option>'+this.data.sellers.map(v=>`<option value="${v.id}">${v.name}</option>`).join("");
+    filter.value=cur;
+    const tb=document.querySelector("#suiviTable tbody");
+    const list=sales.filter(c=>cur==="all"||c.sellerId===cur).sort((a,b)=>(b.dateVente||"").localeCompare(a.dateVente||""));
+    if(!list.length){tb.innerHTML='<tr><td colspan="7" class="empty">Aucune vente signée pour l\'instant.</td></tr>';return;}
+    tb.innerHTML=list.map(c=>{
+      const v=this.data.sellers.find(x=>x.id===c.sellerId);const p=PRODUCTS[c.produit];
+      return `<tr>
+        <td><b>${c.prenom?c.prenom+" ":""}${c.nom}</b><br><span class="mini">${c.dateVente||""}</span></td>
+        <td>${v?v.name:"—"}</td><td>${p?p.label:"—"}</td>
+        <td><input class="inline" style="width:105px" value="${c.thd||""}" placeholder="THD…" onchange="App.updClient('${c.id}','thd',this.value)"></td>
+        <td><select class="inline" onchange="App.updClient('${c.id}','cmd',this.value)">
+          ${Object.entries(CMD_LABEL).map(([k,l])=>`<option value="${k}" ${c.cmd===k?"selected":""}>${l}</option>`).join("")}</select></td>
+        <td><input class="inline" type="date" value="${c.rdvdate||""}" onchange="App.updClient('${c.id}','rdvdate',this.value)"></td>
+        <td style="white-space:nowrap">
+          <button class="btn gris small inlineb" style="padding:5px 9px;font-size:.75rem" onclick="App.copySFR('${c.id}')">📋 Réf+nom</button>
+          <a class="btn noir small inlineb" style="padding:5px 9px;font-size:.75rem" target="_blank" href="https://www.sfr.fr/suivi-commande">Suivi SFR ↗</a>
+        </td></tr>`;}).join("");
+  },
+  updClient(id,k,v){const c=this.data.clients.find(x=>x.id===id);if(c){c[k]=v;this.persist();this.renderClients();this.renderSuivi();}},
+  copySFR(id){const c=this.data.clients.find(x=>x.id===id);if(!c)return;
+    const txt=(c.thd||"")+"\t"+c.nom;
+    if(navigator.clipboard)navigator.clipboard.writeText(txt).then(()=>this.toast("Réf THD + nom copiés"));
+    else this.toast("Copie indisponible : "+txt);},
+
+  /* ---------- COMMISSIONS ---------- */
+  setTierMode(m){this.data.settings.tierMode=m;this.persist();this.renderCommissions();},
+  // calcule la commission d'un ensemble de fiches (déjà filtrées validées) pour UN vendeur
+  computeCom(clients){
+    const fibres=clients.filter(c=>PRODUCTS[c.produit]&&PRODUCTS[c.produit].cat==="fibre")
+      .sort((a,b)=>(a.dateVente||"").localeCompare(b.dateVente||""));
+    const mobiles=clients.filter(c=>PRODUCTS[c.produit]&&PRODUCTS[c.produit].cat==="mobile");
+    const nF=fibres.length;const tier=tierFor(nF);
+    let fibreCom=0;
+    if(this.data.settings.tierMode==="retro"){
+      fibres.forEach(c=>{fibreCom+=c.produit==="fibre_premium"?tier.premium:tier.power;});
+    }else{
+      fibres.forEach((c,i)=>{const t=tierFor(i+1);fibreCom+=c.produit==="fibre_premium"?t.premium:t.power;});
+    }
+    let mobileCom=0;const mobileDetail={};
+    mobiles.forEach(c=>{const p=PRODUCTS[c.produit];mobileCom+=p.com;
+      mobileDetail[c.produit]=(mobileDetail[c.produit]||0)+1;});
+    return {nF,nPremium:fibres.filter(c=>c.produit==="fibre_premium").length,
+      nPower:fibres.filter(c=>c.produit==="fibre_power").length,
+      tier,fibreCom,mobileCom,mobileDetail,total:fibreCom+mobileCom,nMobile:mobiles.length};
+  },
+  monthClients(month,sellerId,onlyValidated){
+    return this.data.clients.filter(c=>c.statut==="signee"&&c.dateVente&&c.dateVente.slice(0,7)===month
+      &&(!sellerId||c.sellerId===sellerId)
+      &&(onlyValidated?VALIDATED.includes(c.cmd):c.cmd!=="annulee"));
+  },
+  renderCommissions(){
+    const month=document.getElementById("comMonth").value||today().slice(0,7);
+    document.getElementById("tierMode").value=this.data.settings.tierMode;
+    const payDate=(()=>{const[y,m]=month.split("-").map(Number);const d=new Date(y,m-1+2,5);
+      return d.toLocaleDateString("fr-FR",{month:"long",year:"numeric"});})();
+    // Global agence
+    const allV=this.monthClients(month,null,true);
+    const allP=this.monthClients(month,null,false).filter(c=>!VALIDATED.includes(c.cmd));
+    let totalAgence=0;
+    const cards=this.data.sellers.map(v=>{
+      const valid=this.monthClients(month,v.id,true);
+      const pend=this.monthClients(month,v.id,false).filter(c=>!VALIDATED.includes(c.cmd));
+      const com=this.computeCom(valid);
+      const comPot=this.computeCom([...valid,...pend]);
+      totalAgence+=com.total;
+      const next=FIBRE_TIERS.find(t=>t.min>com.nF);
+      const nextTxt=next?`Encore <b>${next.min-com.nF}</b> fibre${next.min-com.nF>1?"s":""} validée${next.min-com.nF>1?"s":""} pour passer au palier <b>${next.label}</b> (${next.premium}€/${next.power}€)`:"🏆 Palier maximum atteint !";
+      const ini=v.name.split(" ").map(p=>p[0]).join("").slice(0,2).toUpperCase();
+      const mobLines=Object.entries(com.mobileDetail).map(([k,n])=>`<tr><td>${PRODUCTS[k].label}</td><td>${n}</td><td>${eur(PRODUCTS[k].com)}</td><td><b>${eur(n*PRODUCTS[k].com)}</b></td></tr>`).join("");
+      return `<div class="card"><div class="head">
+          <div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="background:${v.color}">${ini}</div><h2>${v.name}</h2></div>
+          <span class="pill or">${com.tier.label} fibre</span></div>
+        <div class="body">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px;text-align:center">
+            <div style="background:#F8FAFC;border-radius:10px;padding:8px"><div class="bignum" style="color:var(--rouge)">${com.nF}</div><div class="mini">Fibres validées<br>(${com.nPremium} Premium / ${com.nPower} Power)</div></div>
+            <div style="background:#F8FAFC;border-radius:10px;padding:8px"><div class="bignum" style="color:var(--bleu)">${com.nMobile}</div><div class="mini">Mobiles validés</div></div>
+            <div style="background:#ECFDF5;border-radius:10px;padding:8px"><div class="bignum euro">${eur(com.total)}</div><div class="mini">Commission acquise</div></div>
+            <div style="background:#F8FAFC;border-radius:10px;padding:8px"><div class="bignum" style="color:var(--warn)">${eur(comPot.total)}</div><div class="mini">Si tout le pipeline valide (${pend.length} en attente)</div></div>
+          </div>
+          <div class="mini" style="margin-bottom:8px">🎯 ${nextTxt}</div>
+          <table><thead><tr><th>Détail</th><th>Qté</th><th>Taux</th><th>Total</th></tr></thead><tbody>
+            ${com.nPremium?`<tr><td>Fibre Premium${this.data.settings.tierMode==="retro"?" — taux "+com.tier.label:""}</td><td>${com.nPremium}</td><td>${this.data.settings.tierMode==="retro"?eur(com.tier.premium):"par tranche"}</td><td><b>—</b></td></tr>`:""}
+            ${com.nPower?`<tr><td>Fibre Power${this.data.settings.tierMode==="retro"?" — taux "+com.tier.label:""}</td><td>${com.nPower}</td><td>${this.data.settings.tierMode==="retro"?eur(com.tier.power):"par tranche"}</td><td><b>—</b></td></tr>`:""}
+            <tr><td><b>Sous-total fibre</b></td><td>${com.nF}</td><td></td><td><b>${eur(com.fibreCom)}</b></td></tr>
+            ${mobLines}
+            <tr><td><b>Sous-total mobile</b></td><td>${com.nMobile}</td><td></td><td><b>${eur(com.mobileCom)}</b></td></tr>
+            <tr style="background:#ECFDF5"><td><b>TOTAL ${v.name.toUpperCase()}</b></td><td></td><td></td><td><b class="euro">${eur(com.total)}</b></td></tr>
+          </tbody></table>
+        </div></div>`;
+    }).join("");
+    document.getElementById("comSellers").innerHTML=cards||'<div class="card"><div class="body empty">Ajoutez des vendeurs pour calculer leurs commissions.</div></div>';
+    document.getElementById("comGlobal").innerHTML=`
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;text-align:center">
+        <div style="background:#F8FAFC;border-radius:10px;padding:10px"><div class="bignum">${allV.length}</div><div class="mini">Contrats validés (mois)</div></div>
+        <div style="background:#F8FAFC;border-radius:10px;padding:10px"><div class="bignum" style="color:var(--warn)">${allP.length}</div><div class="mini">En attente de validation</div></div>
+        <div style="background:#ECFDF5;border-radius:10px;padding:10px"><div class="bignum euro">${eur(totalAgence)}</div><div class="mini">Total commissions équipe</div></div>
+        <div style="background:#F8FAFC;border-radius:10px;padding:10px"><div class="bignum" style="font-size:1.2rem;padding-top:6px">📅 ${payDate}</div><div class="mini">Versement M+2 (5–8) sur facture</div></div>
+      </div>`;
+  },
+
+  /* ---------- PILOTAGE ---------- */
+  renderPilotage(){
+    const d=today();
+    const salesToday=this.data.clients.filter(c=>c.statut==="signee"&&c.dateVente===d&&c.cmd!=="annulee");
+    const isCat=(c,cat)=>PRODUCTS[c.produit]&&PRODUCTS[c.produit].cat===cat;
+    const nf=salesToday.filter(c=>isCat(c,"fibre")).length;
+    const nq=salesToday.filter(c=>isCat(c,"mobile")).length;
+    const n=Math.max(1,this.data.sellers.length);
+    const of=(this.data.objectives.fibre||0)*n,oq=(this.data.objectives.forfait||0)*n;
+    const set=(t,p,b,val,obj)=>{document.getElementById(t).textContent=val+" / "+obj;
+      const pct=obj?Math.min(100,Math.round(val/obj*100)):0;
+      document.getElementById(p).textContent=pct+"%";document.getElementById(b).style.width=pct+"%";};
+    set("pFibreTxt","pFibrePct","pFibreBar",nf,of);set("pForfTxt","pForfPct","pForfBar",nq,oq);
+    const lb=document.getElementById("leaderboard");
+    if(!this.data.sellers.length)lb.innerHTML='<p class="empty">Ajoutez vos vendeurs dans l\'onglet Équipe.</p>';
+    else lb.innerHTML=this.data.sellers.map(v=>({v,mine:salesToday.filter(c=>c.sellerId===v.id).length}))
+      .sort((a,b)=>b.mine-a.mine).map((x,i)=>`
+        <div style="display:flex;align-items:center;gap:10px;padding:5px 0">
+          <span class="cond" style="width:20px;color:#94A3B8;font-weight:800">${i+1}</span>
+          <span style="width:10px;height:10px;border-radius:50%;background:${x.v.color};display:inline-block"></span>
+          <span style="flex:1;font-weight:600">${x.v.name}</span>
+          <span class="pill ${x.mine>0?'signee':'attente'}">${x.mine} vente${x.mine>1?"s":""}</span></div>`).join("");
+    const doors=this.data.clients.filter(c=>c.date===d);
+    const cnt=s=>doors.filter(c=>c.statut===s).length;
+    document.getElementById("doorStats").innerHTML=`
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;text-align:center">
+        ${[["Portes",doors.length,"#0F172A"],["Absents",cnt("absent"),"#F59E0B"],["Refus",cnt("refus"),"#F43F5E"],["RDV",cnt("rdv"),"#3B82F6"],["Ventes",cnt("signee"),"#10B981"]]
+          .map(([l,v,c])=>`<div style="background:#F8FAFC;border-radius:10px;padding:8px"><div class="cond" style="font-size:1.5rem;font-weight:800;color:${c}">${v}</div><div class="mini">${l}</div></div>`).join("")}</div>
+      <p class="mini" style="margin-top:8px">Taux de transformation : <b>${doors.length?Math.round(cnt("signee")/doors.length*100):0}%</b> des portes pointées aujourd'hui.</p>`;
+    document.getElementById("briefArea").value=this.data.briefs[d]||"";
+  },
+  sendSellerBrief(id){
+    const v=this.data.sellers.find(x=>x.id===id);if(!v)return;
+    const sect=this.data.sectors.filter(s=>s.assignedTo===v.id&&s.status!=="termine");
+    const brief=this.data.briefs[today()]||"";
+    const txt=`👋 Salut ${v.name.split(" ")[0]} !\n\n🎯 *Objectif du jour* : ${this.data.objectives.fibre} fibre(s) + ${this.data.objectives.forfait} mobile(s)\n📍 *Ton secteur* : ${sect.length?sect.map(s=>s.name).join(", "):"à définir — vois avec moi"}${brief?`\n\n📣 *Brief du jour* :\n${brief}`:""}\n\n💪 Bonne prospection !`;
+    waOpen(txt,v.phone);
+    this.toast(v.phone?"WhatsApp ouvert sur la conversation de "+v.name:"WhatsApp ouvert — choisissez le contact");
+  },
+  sendDailyBrief(){
+    const brief=this.data.briefs[today()]||"";
+    const txt=`📣 *BRIEF DU JOUR — ${new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})}*\n\n🎯 Objectif / vendeur : *${this.data.objectives.fibre} fibre(s) + ${this.data.objectives.forfait} mobile(s)*${brief?`\n\n${brief}`:""}\n\n💪 Tous sur le terrain, on pointe chaque porte sur la carte !`;
+    waOpen(txt);this.toast("WhatsApp ouvert — choisissez le groupe de l'équipe");
+  },
+  saveBrief(t){this.data.briefs[today()]=t;this.persist();},
+
+  /* ---------- POINT DU LUNDI ---------- */
+  weekStats(days){
+    const inWeek=c=>days.includes(c.dateVente||"");
+    const doorsWeek=this.data.clients.filter(c=>days.includes(c.date));
+    const sales=this.data.clients.filter(c=>c.statut==="signee"&&inWeek(c)&&c.cmd!=="annulee");
+    const month=days[3].slice(0,7); // mois de référence : milieu de semaine
+    const perSeller=this.data.sellers.map(v=>{
+      const mySales=sales.filter(c=>c.sellerId===v.id);
+      const myDoors=doorsWeek.filter(c=>c.sellerId===v.id);
+      // estimation commission semaine : taux fibre = palier du MOIS courant du vendeur
+      const monthValid=this.monthClients(month,v.id,true);
+      const tier=tierFor(monthValid.filter(c=>PRODUCTS[c.produit]&&PRODUCTS[c.produit].cat==="fibre").length);
+      let com=0;const det={fibreP:0,fibrePo:0,mobile:0};
+      mySales.forEach(c=>{const p=PRODUCTS[c.produit];if(!p)return;
+        if(c.produit==="fibre_premium"){com+=tier.premium;det.fibreP++;}
+        else if(c.produit==="fibre_power"){com+=tier.power;det.fibrePo++;}
+        else{com+=p.com;det.mobile++;}});
+      return {v,doors:myDoors.length,rdv:myDoors.filter(c=>c.statut==="rdv").length,
+        refus:myDoors.filter(c=>c.statut==="refus").length,sales:mySales.length,
+        fibre:det.fibreP+det.fibrePo,mobile:det.mobile,com,
+        transfo:myDoors.length?Math.round(mySales.length/myDoors.length*100):0};
+    });
+    return {doors:doorsWeek.length,sales:sales.length,
+      fibre:sales.filter(c=>PRODUCTS[c.produit]&&PRODUCTS[c.produit].cat==="fibre").length,
+      mobile:sales.filter(c=>PRODUCTS[c.produit]&&PRODUCTS[c.produit].cat==="mobile").length,
+      rdv:doorsWeek.filter(c=>c.statut==="rdv").length,perSeller,
+      com:perSeller.reduce((a,x)=>a+x.com,0)};
+  },
+  buildReport(){
+    const start=document.getElementById("weekStart").value||dstr(lastFullWeekMonday());
+    const days=weekRange(start);
+    const prevStart=(()=>{const d=new Date(start+"T12:00:00");d.setDate(d.getDate()-7);return dstr(d);})();
+    const cur=this.weekStats(days),prev=this.weekStats(weekRange(prevStart));
+    const delta=(a,b)=>{const d=a-b;return d===0?'<span class="mini">=</span>':d>0?`<span class="delta up">▲ +${d}</span>`:`<span class="delta down">▼ ${d}</span>`;};
+    const best=[...cur.perSeller].sort((a,b)=>b.sales-a.sales)[0];
+    const rows=[...cur.perSeller].sort((a,b)=>b.sales-a.sales).map((s,i)=>`
+      <tr><td><b>${i===0&&s.sales>0?"🥇 ":""}${s.v.name}</b></td><td>${s.doors}</td><td>${s.rdv}</td><td>${s.refus}</td>
+      <td><b>${s.sales}</b> (${s.fibre}F/${s.mobile}M)</td><td>${s.transfo}%</td><td><b>${eur(s.com)}</b></td></tr>`).join("");
+    // relances pour la slide
+    const pend=this.data.clients.filter(c=>c.statut==="signee"&&!VALIDATED.includes(c.cmd)&&c.cmd!=="annulee").length;
+    return {start,days,html:`
+      <h1 class="cond">📊 Point chiffres — Semaine du ${frDate(days[0])} au ${frDate(days[6])}</h1>
+      <p class="mini">LS Partners · Fibre SFR & Switch · généré le ${new Date().toLocaleDateString("fr-FR")}</p>
+      <h2 class="cond">Résultats équipe</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="bignum">${cur.doors}</div><div class="mini">Portes ${delta(cur.doors,prev.doors)}</div></div>
+        <div class="kpi"><div class="bignum" style="color:var(--bleu)">${cur.rdv}</div><div class="mini">RDV pris ${delta(cur.rdv,prev.rdv)}</div></div>
+        <div class="kpi"><div class="bignum" style="color:var(--rouge)">${cur.fibre}</div><div class="mini">Fibres ${delta(cur.fibre,prev.fibre)}</div></div>
+        <div class="kpi"><div class="bignum" style="color:var(--bleu)">${cur.mobile}</div><div class="mini">Mobiles ${delta(cur.mobile,prev.mobile)}</div></div>
+        <div class="kpi"><div class="bignum">${cur.sales}</div><div class="mini">Ventes totales ${delta(cur.sales,prev.sales)}</div></div>
+        <div class="kpi"><div class="bignum euro">${eur(cur.com)}</div><div class="mini">Commissions estimées</div></div>
+      </div>
+      <h2 class="cond">Détail par vendeur</h2>
+      <table><thead><tr><th>Vendeur</th><th>Portes</th><th>RDV</th><th>Refus</th><th>Ventes</th><th>Transfo</th><th>Com. estimée</th></tr></thead>
+      <tbody>${rows||'<tr><td colspan="7" class="empty">Aucune donnée cette semaine</td></tr>'}</tbody></table>
+      ${best&&best.sales>0?`<p style="margin-top:10px">🏆 <b>Vendeur de la semaine : ${best.v.name}</b> — ${best.sales} ventes, ${best.transfo}% de transformation. Bravo !</p>`:""}
+      <h2 class="cond">Points d'attention</h2>
+      <p>📦 <b>${pend}</b> commande${pend>1?"s":""} en attente de validation SFR dans le pipeline — chaque validation sécurise la commission du mois.</p>
+      <p class="mini" style="margin-top:14px">Commissions hebdo estimées au palier fibre du mois en cours, sur contrats non annulés. Décompte officiel : contrats validés non rétractés du mois civil, versement M+2 (5–8) sur facture conforme.</p>`,
+      cur,best};
+  },
+  renderReport(){document.getElementById("reportPreview").innerHTML=this.buildReport().html;},
+  printReport(){
+    const r=this.buildReport();
+    const w=window.open("","_blank");
+    w.document.write(`<html><head><title>Point du lundi</title><style>
+      body{font-family:Arial,sans-serif;color:#0F172A;padding:24px;max-width:800px;margin:auto}
+      h1{font-size:1.5rem}h2{font-size:1.1rem;border-bottom:2px solid #0F172A;padding-bottom:3px;margin:18px 0 8px}
+      table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{border:1px solid #CBD5E1;padding:6px;text-align:left}
+      .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kpi{border:1px solid #CBD5E1;border-radius:8px;padding:10px;text-align:center}
+      .bignum{font-size:1.6rem;font-weight:800}.mini{font-size:.72rem;color:#64748B}.euro{color:#10B981}
+      .delta.up{color:#10B981}.delta.down{color:#F43F5E}.empty{text-align:center;color:#64748B}</style></head>
+      <body>${r.html}<script>window.print()<\/script></body></html>`);
+    w.document.close();
+  },
+  downloadReport(){
+    const r=this.buildReport();
+    const html=`<html><head><meta charset="utf-8"><title>Point du lundi</title><style>body{font-family:Arial;padding:24px;max-width:800px;margin:auto;color:#0F172A}h1{font-size:1.5rem}h2{font-size:1.1rem;border-bottom:2px solid #000;margin:18px 0 8px}table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{border:1px solid #ccc;padding:6px}.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kpi{border:1px solid #ccc;border-radius:8px;padding:10px;text-align:center}.bignum{font-size:1.6rem;font-weight:800}.mini{font-size:.72rem;color:#64748B}.euro{color:#10B981}.delta.up{color:#10B981}.delta.down{color:#F43F5E}</style></head><body>${r.html}</body></html>`;
+    const blob=new Blob([html],{type:"text/html"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+    a.download="point-lundi-"+r.start+".html";a.click();URL.revokeObjectURL(a.href);
+    this.toast("Rapport téléchargé");
+  },
+  waText(){
+    const r=this.buildReport();const c=r.cur;
+    const lines=[...c.perSeller].sort((a,b)=>b.sales-a.sales)
+      .map((s,i)=>`${i===0&&s.sales>0?"🥇":"▪️"} ${s.v.name} : ${s.sales} ventes (${s.fibre}F/${s.mobile}M) · ${s.doors} portes · ${s.transfo}% · ~${eur(s.com)}`);
+    return `📊 *POINT CHIFFRES — semaine du ${frDate(r.days[0])} au ${frDate(r.days[6])}*\n\n`+
+      `🚪 Portes : *${c.doors}*  |  📅 RDV : *${c.rdv}*\n🔴 Fibres : *${c.fibre}*  |  📱 Mobiles : *${c.mobile}*\n💶 Commissions estimées : *${eur(c.com)}*\n\n`+
+      lines.join("\n")+
+      (r.best&&r.best.sales>0?`\n\n🏆 Vendeur de la semaine : *${r.best.v.name}* — bravo !`:"")+
+      `\n\n💪 Bonne semaine à tous, on vise le palier supérieur !`;
+  },
+  sendWhatsApp(){waOpen(this.waText());this.toast("WhatsApp ouvert — choisissez le groupe de l'équipe");},
+  copyWhatsApp(){
+    if(navigator.clipboard)navigator.clipboard.writeText(this.waText()).then(()=>this.toast("Point copié — collez-le dans le groupe WhatsApp"));
+  },
+
+  /* ---------- EQUIPE ---------- */
+  addSeller(){
+    const i=document.getElementById("newSeller");const name=i.value.trim();if(!name)return;
+    const ph=document.getElementById("newSellerPhone");
+    this.data.sellers.push({id:uid(),name,phone:ph.value.trim(),color:COLORS[this.data.sellers.length%COLORS.length]});
+    i.value="";ph.value="";this.persist();this.renderAll();
+  },
+  removeSeller(id){
+    if(!confirm("Retirer ce vendeur ? Ses fiches clients restent conservées."))return;
+    this.data.sellers=this.data.sellers.filter(v=>v.id!==id);this.persist();this.renderAll();
+  },
+  renderTeam(){
+    const el=document.getElementById("teamList");
+    if(!this.data.sellers.length){el.innerHTML='<p class="empty">Aucun vendeur. Chacun aura sa couleur sur la carte.</p>';}
+    else el.innerHTML=this.data.sellers.map(v=>{
+      const sect=this.data.sectors.filter(s=>s.assignedTo===v.id);
+      const ventes=this.data.clients.filter(c=>c.sellerId===v.id&&c.statut==="signee").length;
+      const sectTxt=sect.length?sect.map(s=>s.name+(s.doors&&!s.doors.error?` (~${s.doors.estimate} portes)`:"")).join(" · "):"Aucun secteur assigné";
+      const ini=v.name.split(" ").map(p=>p[0]).join("").slice(0,2).toUpperCase();
+      return `<div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #F1F5F9;flex-wrap:wrap">
+        <div class="avatar" style="background:${v.color}">${ini}</div>
+        <div style="flex:1;min-width:140px"><b>${v.name}</b>${v.phone?` <span class="mini">· ${v.phone}</span>`:""}<br><span class="mini">${sectTxt}</span></div>
+        <span class="pill signee">${ventes} vente${ventes>1?"s":""} total</span>
+        <button class="btn vert small inlineb" style="padding:6px 10px;font-size:.75rem" onclick="App.sendSellerBrief('${v.id}')">📲 Secteur du jour</button>
+        <button class="iconx" onclick="App.removeSeller('${v.id}')" title="Retirer">✕</button></div>`;}).join("");
+    document.getElementById("objFibre").value=this.data.objectives.fibre;
+    document.getElementById("objForfait").value=this.data.objectives.forfait;
+    const sel=document.getElementById("currentUser");
+    sel.innerHTML='<option value="manager">👔 Manager</option>'+this.data.sellers.map(v=>`<option value="${v.id}">${v.name}</option>`).join("");
+    sel.value=this.user;
+  },
+  saveObj(){
+    this.data.objectives.fibre=Math.max(0,parseInt(document.getElementById("objFibre").value)||0);
+    this.data.objectives.forfait=Math.max(0,parseInt(document.getElementById("objForfait").value)||0);
+    this.persist();this.renderPilotage();
+  },
+  setUser(u){this.user=u;
+    document.getElementById("managerTools").style.display=u==="manager"?"flex":"none";
+    this.toast(u==="manager"?"Mode manager activé":"Mode vendeur : pointez vos portes et vos ventes");},
+  loadDemo(){
+    if(!confirm("Charger le jeu de test ? Il s'ajoute aux données actuelles (réinitialisez d'abord pour partir propre)."))return;
+    const c=this.map?this.map.getCenter():{lat:48.8566,lng:2.3522};
+    const D=n=>{const d=new Date();d.setDate(d.getDate()-n);return dstr(d);}; // il y a n jours
+    const s1={id:uid(),name:"Karim Benali",phone:"0612345678",color:COLORS[0]};
+    const s2={id:uid(),name:"Léa Moreau",phone:"0623456789",color:COLORS[1]};
+    const s3={id:uid(),name:"Thomas Petit",phone:"",color:COLORS[2]};
+    this.data.sellers.push(s1,s2,s3);
+    const o=.004; // ~400 m
+    this.data.sectors.push(
+      {id:uid(),name:"Secteur Nord — Résidences",pts:[[c.lat+o,c.lng-o],[c.lat+o*2.2,c.lng-o*.2],[c.lat+o*1.8,c.lng+o*1.4],[c.lat+o*.6,c.lng+o]],assignedTo:s1.id,status:"en_cours"},
+      {id:uid(),name:"Secteur Sud — Pavillons",pts:[[c.lat-o*.5,c.lng-o*1.2],[c.lat-o*2,c.lng-o*.6],[c.lat-o*1.7,c.lng+o],[c.lat-o*.4,c.lng+o*.8]],assignedTo:s2.id,status:"en_cours"});
+    const P=(dx,dy,extra)=>({id:uid(),lat:c.lat+dx,lng:c.lng+dy,...extra});
+    const cl=this.data.clients;
+    // --- Aujourd'hui : portes pointées
+    cl.push(P(o*1.4,o*.2,{nom:"MARTIN",prenom:"Sophie",adresse:"12 rue des Lilas",tel:"0699112233",produit:"fibre_premium",statut:"signee",sellerId:s1.id,date:D(0),dateVente:D(0),thd:"THD78421",cmd:"signee",rdvdate:"",notes:"Box concurrente, fin d'engagement"}));
+    cl.push(P(o*1.1,o*.6,{nom:"DUBOIS",prenom:"",adresse:"14 rue des Lilas",tel:"",produit:"fibre_power",statut:"absent",sellerId:s1.id,date:D(0),dateVente:"",thd:"",cmd:"signee",rdvdate:"",notes:"Repasser après 18h"}));
+    cl.push(P(o*1.7,o*.9,{nom:"NGUYEN",prenom:"Linh",adresse:"3 allée des Tilleuls",tel:"0688776655",produit:"switchcall_5g",statut:"signee",sellerId:s1.id,date:D(0),dateVente:D(0),thd:"",cmd:"signee",rdvdate:"",notes:""}));
+    cl.push(P(-o*1.2,-o*.4,{nom:"GARCIA",prenom:"Paul",adresse:"8 impasse du Parc",tel:"",produit:"fibre_premium",statut:"rdv",sellerId:s2.id,date:D(0),dateVente:"",thd:"",cmd:"signee",rdvdate:"",notes:"RDV demain 14h, intéressé BOX 5G aussi"}));
+    cl.push(P(-o*1.5,o*.3,{nom:"ROUX",prenom:"",adresse:"22 rue Pasteur",tel:"",produit:"fibre_power",statut:"refus",sellerId:s2.id,date:D(0),dateVente:"",thd:"",cmd:"signee",rdvdate:"",notes:"Satisfait Orange"}));
+    cl.push(P(-o*.9,o*.6,{nom:"FOURNIER",prenom:"Emma",adresse:"25 rue Pasteur",tel:"0677001122",produit:"box5g",statut:"signee",sellerId:s2.id,date:D(0),dateVente:D(0),thd:"THD78430",cmd:"signee",rdvdate:"",notes:"Zone non fibrée → BOX 5G"}));
+    // --- Semaine dernière (pour le Point du lundi)
+    cl.push(P(o*1.9,o*1.1,{nom:"BERNARD",prenom:"Luc",adresse:"5 rue Victor Hugo",tel:"",produit:"fibre_premium",statut:"signee",sellerId:s1.id,date:D(6),dateVente:D(6),thd:"THD78102",cmd:"validee",rdvdate:"",notes:""}));
+    cl.push(P(o*1.3,o*1.3,{nom:"PETIT",prenom:"Anna",adresse:"7 rue Victor Hugo",tel:"",produit:"fibre_premium",statut:"signee",sellerId:s1.id,date:D(5),dateVente:D(5),thd:"THD78115",cmd:"rdv",rdvdate:D(-2),notes:"RDV racc. dans 2 jours"}));
+    cl.push(P(o*.8,o*.4,{nom:"LAMBERT",prenom:"",adresse:"9 rue Victor Hugo",tel:"",produit:"migration_premium",statut:"signee",sellerId:s1.id,date:D(5),dateVente:D(5),thd:"",cmd:"validee",rdvdate:"",notes:""}));
+    cl.push(P(-o*1.1,-o*.8,{nom:"MOREL",prenom:"Julie",adresse:"2 villa des Roses",tel:"",produit:"fibre_power",statut:"signee",sellerId:s2.id,date:D(4),dateVente:D(4),thd:"THD78220",cmd:"raccorde",rdvdate:D(2),notes:"Raccordée ✔"}));
+    cl.push(P(-o*1.6,-o*.2,{nom:"SIMON",prenom:"",adresse:"4 villa des Roses",tel:"",produit:"switchcall_4g",statut:"signee",sellerId:s2.id,date:D(4),dateVente:D(4),thd:"",cmd:"validee",rdvdate:"",notes:""}));
+    cl.push(P(-o*.7,-o*1.1,{nom:"LEROY",prenom:"Marc",adresse:"11 rue de la Gare",tel:"",produit:"fibre_premium",statut:"signee",sellerId:s3.id,date:D(3),dateVente:D(3),thd:"THD78305",cmd:"validee",rdvdate:"",notes:"⚠ validée sans RDV — relance auto attendue"}));
+    cl.push(P(o*.5,-o*.7,{nom:"GIRARD",prenom:"",adresse:"15 rue de la Gare",tel:"",produit:"vla200",statut:"signee",sellerId:s3.id,date:D(3),dateVente:D(3),thd:"",cmd:"validee",rdvdate:"",notes:""}));
+    cl.push(P(o*.2,-o*1.2,{nom:"BLANC",prenom:"Nora",adresse:"17 rue de la Gare",tel:"",produit:"fibre_premium",statut:"signee",sellerId:s3.id,date:D(8),dateVente:D(8),thd:"THD77990",cmd:"annulee",rdvdate:"",notes:"Rétractation J+6"}));
+    // --- Semaine d'avant (pour la comparaison ▲▼)
+    cl.push(P(o*2,o*.5,{nom:"CHEVALIER",prenom:"",adresse:"1 rue du Stade",tel:"",produit:"fibre_premium",statut:"signee",sellerId:s1.id,date:D(11),dateVente:D(11),thd:"THD77801",cmd:"raccorde",rdvdate:D(5),notes:""}));
+    cl.push(P(-o*1.9,o*.5,{nom:"DENIS",prenom:"",adresse:"3 rue du Stade",tel:"",produit:"switchcall_5g",statut:"signee",sellerId:s2.id,date:D(12),dateVente:D(12),thd:"",cmd:"validee",rdvdate:"",notes:""}));
+    this.data.briefs[today()]=this.data.briefs[today()]||"🔥 Promo du jour : frais de mise en service offerts sur la fibre Premium. Argument clé : débit garanti + installation sous 8 jours. Objectif équipe : passer le palier 10 fibres ce mois-ci !";
+    this.persist();this.renderAll();
+    this.toast("Jeu de test chargé — explorez la carte, les commissions et le point du lundi !");
+  },
+  resetAll(){
+    if(!confirm("Réinitialiser TOUTES les données partagées pour tout le monde ?"))return;
+    this.data={sellers:[],sectors:[],clients:[],objectives:{fibre:3,forfait:4},briefs:{},settings:{tierMode:"retro"}};
+    this.persist();this.renderAll();this.toast("Données réinitialisées");
+  },
+
+  /* ---------- NAV ---------- */
+  tab(v){
+    document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));
+    document.getElementById("view-"+v).classList.add("active");
+    document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.v===v));
+    if(v==="carte")setTimeout(()=>this.map.invalidateSize(),60);
+    if(v==="suivi")this.renderSuivi();
+    if(v==="commissions")this.renderCommissions();
+    if(v==="pilotage")this.renderPilotage();
+    if(v==="export")this.renderReport();
+    if(v==="equipe")this.renderTeam();
+  },
+  renderAll(){this.renderSectors();this.renderClients();this.renderSuivi();this.renderPilotage();this.renderTeam();this.renderCommissions();this.renderReport();},
+};
+App.init();
+</script>
+</body>
+</html>
